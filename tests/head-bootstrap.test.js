@@ -28,7 +28,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const head = html.match(/<head>([\s\S]*?)<\/head>/i)[1];
 
 // Executable inline scripts: no src, and not a JSON-LD data block.
-const inlineScripts = [...head.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
+const inlineScripts = [...head.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script[^>]*>/gi)]
     .filter(m => !/\bsrc\s*=/.test(m[1] || '') && !/type\s*=\s*["']application\/ld\+json/.test(m[1] || ''))
     .map(m => m[2]);
 
