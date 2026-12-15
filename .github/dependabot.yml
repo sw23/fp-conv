@@ -26,9 +26,9 @@ updates:
     open-pull-requests-limit: 5
     # Wait before proposing a new release so a compromised or quickly
     # yanked version is less likely to land. Security updates skip this.
+    # Only default-days: Dependabot rejects semver-*-days for this ecosystem.
     cooldown:
       default-days: 7
-      semver-major-days: 14
     groups:
       github-actions-dependencies:
         patterns:
