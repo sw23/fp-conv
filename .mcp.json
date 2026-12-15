@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp",
+      "tools": ["*"]
+    },
+    "fp-conv-mcp": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/Users/spencer/repos/fp-conv/packages/fp-conv-mcp/dist/index.js"],
+      "tools": ["*"]
+    },
+    "fp-conv-mcp-http": {
+      "type": "http",
+      "url": "http://127.0.0.1:3711/mcp",
+      "tools": ["*"]
+    }
+  }
+}
