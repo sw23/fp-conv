@@ -43,6 +43,18 @@ function resolvedTheme() {
     return readStoredTheme() || systemTheme();
 }
 
+// The header logo is a <picture> whose dark <source> carries the same media
+// query as style.css, so with no explicit choice the browser picks the file
+// itself, before any script runs. An explicit choice has to override it:
+// 'all' always matches and 'not all' never does. Pages without the logo skip it.
+function syncBrandMark(theme) {
+    const source = document.getElementById('brand-mark-dark');
+    if (!source) return;
+    if (theme === 'dark') source.media = 'all';
+    else if (theme === 'light') source.media = 'not all';
+    else source.media = THEME_QUERY;
+}
+
 // Anything other than 'light'/'dark' clears the override and hands control back
 // to the prefers-color-scheme rules.
 function applyTheme(theme) {
@@ -51,6 +63,7 @@ function applyTheme(theme) {
     } else {
         document.documentElement.removeAttribute('data-theme');
     }
+    syncBrandMark(theme);
 }
 
 // The button advertises where a click will take you, not where you are.
@@ -82,6 +95,9 @@ function setupThemeToggle() {
     const btn = document.getElementById('theme-toggle');
     if (btn) btn.addEventListener('click', toggleTheme);
     updateThemeToggle(resolvedTheme());
+    // A page that loads this file from <head> applied the theme before the logo
+    // existed, so point the logo at the stored choice now that it does.
+    syncBrandMark(readStoredTheme());
 
     // Until the reader picks a theme the OS stays in charge, so the button
     // label has to follow it.
@@ -109,6 +125,7 @@ if (typeof module !== 'undefined' && module.exports) {
         systemTheme,
         resolvedTheme,
         applyTheme,
+        syncBrandMark,
         announceTheme,
         updateThemeToggle,
         toggleTheme,
