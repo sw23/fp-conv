@@ -36,6 +36,7 @@ html {
     --sign-color: #dc2626;
     --exponent-color: #2563eb;
     --mantissa-color: #0d9488;
+    --brand-bit-off-opacity: 0.2;
     --sign-tint: rgba(220, 38, 38, 0.16);
     --exponent-tint: rgba(37, 99, 235, 0.16);
     --mantissa-tint: rgba(13, 148, 136, 0.16);
@@ -81,6 +82,7 @@ html {
         --sign-color: #fb7185;
         --exponent-color: #818cf8;
         --mantissa-color: #2dd4bf;
+        --brand-bit-off-opacity: 0.3;
         --sign-tint: rgba(251, 113, 133, 0.12);
         --exponent-tint: rgba(129, 140, 248, 0.12);
         --mantissa-tint: rgba(45, 212, 191, 0.12);
@@ -104,6 +106,7 @@ html {
     --sign-color: #fb7185;
     --exponent-color: #818cf8;
     --mantissa-color: #2dd4bf;
+    --brand-bit-off-opacity: 0.3;
     --sign-tint: rgba(251, 113, 133, 0.12);
     --exponent-tint: rgba(129, 140, 248, 0.12);
     --mantissa-tint: rgba(45, 212, 191, 0.12);
@@ -142,6 +145,34 @@ header h1 {
     font-weight: 600;
     margin: 0;
     color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45em;
+}
+
+/* The logo beside the title: the 16 bits of pi in FP16, in the field colours,
+   so it follows the theme. Zero bits are drawn as faint tints. */
+.brand-mark {
+    width: 1.75em;
+    height: 1.75em;
+    flex: none;
+}
+
+.brand-mark .bit-s {
+    fill: var(--sign-color);
+}
+
+.brand-mark .bit-e {
+    fill: var(--exponent-color);
+}
+
+.brand-mark .bit-m {
+    fill: var(--mantissa-color);
+}
+
+.brand-mark .bit-off {
+    fill-opacity: var(--brand-bit-off-opacity);
 }
 
 .subtitle {
