@@ -251,3 +251,63 @@ describe('the themechange broadcast', () => {
 function theme_key() {
     return 'fp-conv-theme';
 }
+
+describe('the header logo', () => {
+    const LOGO =
+        '<picture class="brand-mark">' +
+        '<source id="brand-mark-dark" media="(prefers-color-scheme: dark)" srcset="brand-mark-dark.svg">' +
+        '<img src="brand-mark-light.svg" width="28" height="28" alt="">' +
+        '</picture>';
+
+    function darkSourceMedia() {
+        return document.getElementById('brand-mark-dark').media;
+    }
+
+    beforeEach(() => {
+        document.body.innerHTML += LOGO;
+    });
+
+    test('is left to the OS media query when no choice has been made', () => {
+        freshTheme();
+        expect(darkSourceMedia()).toBe('(prefers-color-scheme: dark)');
+    });
+
+    test('is pointed at a stored choice at load time', () => {
+        window.localStorage.setItem(theme_key(), 'dark');
+        freshTheme();
+        expect(darkSourceMedia()).toBe('all');
+    });
+
+    test('follows the toggle both ways', () => {
+        const theme = freshTheme();
+        theme.setupThemeToggle();
+        document.getElementById('theme-toggle').click();
+        expect(darkSourceMedia()).toBe('all');
+        document.getElementById('theme-toggle').click();
+        expect(darkSourceMedia()).toBe('not all');
+    });
+
+    test('hands back to the OS when the override is cleared', () => {
+        const theme = freshTheme();
+        theme.applyTheme('light');
+        expect(darkSourceMedia()).toBe('not all');
+        theme.applyTheme(null);
+        expect(darkSourceMedia()).toBe('(prefers-color-scheme: dark)');
+    });
+
+    test('catches up at setup on a page that applied the theme before the logo existed', () => {
+        window.localStorage.setItem(theme_key(), 'light');
+        document.body.innerHTML = document.body.innerHTML.replace(LOGO, '');
+        const theme = freshTheme();
+        document.body.innerHTML += LOGO;
+        expect(darkSourceMedia()).toBe('(prefers-color-scheme: dark)');
+        theme.setupThemeToggle();
+        expect(darkSourceMedia()).toBe('not all');
+    });
+
+    test('is optional - pages without it are unaffected', () => {
+        document.body.innerHTML = document.body.innerHTML.replace(LOGO, '');
+        const theme = freshTheme();
+        expect(() => theme.syncBrandMark('dark')).not.toThrow();
+    });
+});

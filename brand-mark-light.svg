@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="496" height="496" viewBox="0 0 496 496">
+  <!-- fp-conv's logo, light theme: the 16 bits of pi in FP16 (0x4248), coloured by field -->
+  <rect x="0" y="0" width="112" height="112" rx="24" fill="#dc2626" fill-opacity="0.2"/>
+  <rect x="128" y="0" width="112" height="112" rx="24" fill="#2563eb"/>
+  <rect x="256" y="0" width="112" height="112" rx="24" fill="#2563eb" fill-opacity="0.2"/>
+  <rect x="384" y="0" width="112" height="112" rx="24" fill="#2563eb" fill-opacity="0.2"/>
+  <rect x="0" y="128" width="112" height="112" rx="24" fill="#2563eb" fill-opacity="0.2"/>
+  <rect x="128" y="128" width="112" height="112" rx="24" fill="#2563eb" fill-opacity="0.2"/>
+  <rect x="256" y="128" width="112" height="112" rx="24" fill="#0d9488"/>
+  <rect x="384" y="128" width="112" height="112" rx="24" fill="#0d9488" fill-opacity="0.2"/>
+  <rect x="0" y="256" width="112" height="112" rx="24" fill="#0d9488" fill-opacity="0.2"/>
+  <rect x="128" y="256" width="112" height="112" rx="24" fill="#0d9488"/>
+  <rect x="256" y="256" width="112" height="112" rx="24" fill="#0d9488" fill-opacity="0.2"/>
+  <rect x="384" y="256" width="112" height="112" rx="24" fill="#0d9488" fill-opacity="0.2"/>
+  <rect x="0" y="384" width="112" height="112" rx="24" fill="#0d9488"/>
+  <rect x="128" y="384" width="112" height="112" rx="24" fill="#0d9488" fill-opacity="0.2"/>
+  <rect x="256" y="384" width="112" height="112" rx="24" fill="#0d9488" fill-opacity="0.2"/>
+  <rect x="384" y="384" width="112" height="112" rx="24" fill="#0d9488" fill-opacity="0.2"/>
+</svg>
