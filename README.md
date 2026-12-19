@@ -1,4 +1,11 @@
-# Floating Point Conversion Calculator
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+    <img alt="fp-conv" src=".github/assets/logo-light.svg" width="318">
+  </picture>
+</h1>
+
+<p align="center"><em>Floating-point conversion calculator: web app, CLI, and MCP server</em></p>
 
 [![fp-conv-mcp](https://img.shields.io/npm/v/fp-conv-mcp?label=fp-conv-mcp)](https://www.npmjs.com/package/fp-conv-mcp)
 [![fp-conv-cli](https://img.shields.io/npm/v/fp-conv-cli?label=fp-conv-cli)](https://www.npmjs.com/package/fp-conv-cli)
