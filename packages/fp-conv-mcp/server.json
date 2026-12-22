@@ -10,12 +10,12 @@
     "subfolder": "packages/fp-conv-mcp"
   },
   "websiteUrl": "https://github.com/sw23/fp-conv/tree/main/packages/fp-conv-mcp#readme",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "fp-conv-mcp",
-      "version": "1.5.1",
+      "version": "1.5.2",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
