@@ -132,6 +132,14 @@ export function startHttpServer({ host = "127.0.0.1", port = 3001 } = {}) {
                 return;
             }
 
+            // Stateless serving is POST only. Checked here because the adapter
+            // answers 500 to TRACE, which a web Request cannot represent.
+            if (req.method !== "POST") {
+                res.setHeader("Allow", "POST");
+                writeJsonError(res, 405, "Method not allowed.");
+                return;
+            }
+
             await handleMcp(req, res);
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);

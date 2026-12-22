@@ -129,9 +129,11 @@ describe("startHttpServer", () => {
         expect(list.body).toContain("encode_number");
     });
 
-    test.each(["GET", "DELETE", "PUT"])("responds 405 to %s", async (method) => {
-        const res = await rawFetch(server, "/mcp", { method });
+    // TRACE goes over raw HTTP because fetch refuses to send it.
+    test.each(["GET", "DELETE", "PUT", "TRACE"])("responds 405 to %s", async (method) => {
+        const res = await rawRequest(server, { method });
         expect(res.status).toBe(405);
+        expect(res.headers.allow).toBe("POST");
     });
 
     test("returns a JSON-RPC parse error for a malformed initialize body", async () => {
