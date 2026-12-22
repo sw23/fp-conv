@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Spencer Williams
 // Licensed under the MIT License.
 
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 
 import { createServer, SERVER_NAME, SERVER_VERSION } from "./server.js";
 import { startHttpServer } from "./http.js";
@@ -113,7 +113,8 @@ export async function main() {
         log("Ignoring --host/--port without --http (stdio transport does not bind a socket).");
     }
 
-    const transport = new StdioServerTransport();
-    await createServer().connect(transport);
+    // Serves clients of the 2026-07-28 protocol and of the earlier,
+    // initialize-based ones; the first message decides which.
+    serveStdio(createServer, { onerror: (err) => log(`stdio error: ${err.message}`) });
     log("fp-conv-mcp server running on stdio");
 }

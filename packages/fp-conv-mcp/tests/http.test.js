@@ -1,14 +1,13 @@
 // Copyright (c) 2026 Spencer Williams
 // Licensed under the MIT License.
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 import { request as httpRequest } from "node:http";
 import { connect as netConnect } from "node:net";
 
 import { startHttpServer, MAX_BODY_BYTES } from "../src/http.js";
-import { spyOn } from "./helpers.js";
+import { ERAS, spyOn } from "./helpers.js";
 
 const INITIALIZE = JSON.stringify({
     jsonrpc: "2.0",
@@ -41,16 +40,6 @@ function rawRequest(server, { method = "POST", path = "/mcp", headers = {}, body
         if (body !== undefined) req.write(body);
         req.end();
     });
-}
-
-/** Initialize a session over raw HTTP and return its id. */
-async function openSession(server) {
-    const res = await rawRequest(server, {
-        headers: { Accept: "application/json, text/event-stream" },
-        body: INITIALIZE,
-    });
-    expect(res.status).toBe(200);
-    return res.headers["mcp-session-id"];
 }
 
 /** Resolve the base http URL (including /mcp) for a listening server. */
@@ -94,12 +83,16 @@ describe("startHttpServer", () => {
         expect(addr.port).toBeGreaterThan(0);
     });
 
-    test("serves a full MCP session over Streamable HTTP", async () => {
-        const client = new Client({ name: "http-test-client", version: "1.0.0" });
+    test.each(ERAS)("serves a $era client over Streamable HTTP", async ({ era, mode }) => {
+        const client = new Client(
+            { name: "http-test-client", version: "1.0.0" },
+            { versionNegotiation: { mode } }
+        );
         const transport = new StreamableHTTPClientTransport(mcpUrl(server));
 
         await client.connect(transport);
         try {
+            expect(client.getProtocolEra()).toBe(era);
             const { tools } = await client.listTools();
             expect(tools.length).toBeGreaterThan(0);
 
@@ -121,42 +114,33 @@ describe("startHttpServer", () => {
         expect(body.error.message).toMatch(/Use \/mcp/);
     });
 
-    test("rejects a POST without a session id that is not an initialize request", async () => {
-        const res = await rawFetch(server, "/mcp", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jsonrpc: "2.0", method: "tools/list", id: 1 }),
+    test("issues no session id and needs none", async () => {
+        const headers = { Accept: "application/json, text/event-stream" };
+        const init = await rawRequest(server, { headers, body: INITIALIZE });
+        expect(init.status).toBe(200);
+        expect(init.headers).not.toHaveProperty("mcp-session-id");
+
+        // An id left over from a server that did issue them is ignored.
+        const list = await rawRequest(server, {
+            headers: { ...headers, "mcp-session-id": "stale", "mcp-protocol-version": "2025-03-26" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
         });
-        expect(res.status).toBe(400);
-        const body = await res.json();
-        expect(body.error.message).toMatch(/no valid session id/);
+        expect(list.status).toBe(200);
+        expect(list.body).toContain("encode_number");
     });
 
-    test("rejects a GET with an unknown session id", async () => {
-        const res = await rawFetch(server, "/mcp", {
-            method: "GET",
-            headers: { "mcp-session-id": "does-not-exist" },
-        });
-        expect(res.status).toBe(400);
-        const body = await res.json();
-        expect(body.error.message).toMatch(/unknown or missing session id/);
-    });
-
-    test("rejects a DELETE with no session id", async () => {
-        const res = await rawFetch(server, "/mcp", { method: "DELETE" });
-        expect(res.status).toBe(400);
-    });
-
-    test("responds 405 to an unsupported method", async () => {
-        const res = await rawFetch(server, "/mcp", { method: "PUT" });
+    test.each(["GET", "DELETE", "PUT"])("responds 405 to %s", async (method) => {
+        const res = await rawFetch(server, "/mcp", { method });
         expect(res.status).toBe(405);
-        expect(res.headers.get("allow")).toBe("GET, POST, DELETE");
     });
 
     test("returns a JSON-RPC parse error for a malformed initialize body", async () => {
         const res = await rawFetch(server, "/mcp", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json, text/event-stream",
+            },
             body: "{ not valid json",
         });
         expect(res.status).toBe(400);
@@ -217,47 +201,11 @@ describe("startHttpServer", () => {
     test("refuses a body past the size limit with 413", async () => {
         const res = await rawRequest(server, { body: "x".repeat(MAX_BODY_BYTES + 1) });
         expect(res.status).toBe(413);
-        expect(JSON.parse(res.body).error.message).toMatch(/Payload too large/);
+        expect(JSON.parse(res.body).error.message).toMatch(/payload too large/i);
     });
 
     test("rejects instead of crashing when the port is taken", async () => {
         await expect(startHttpServer({ host: "127.0.0.1", port: server.address().port }))
             .rejects.toMatchObject({ code: "EADDRINUSE" });
-    });
-});
-
-describe("idle sessions", () => {
-    let stderrSpy;
-    let server;
-    beforeAll(() => {
-        stderrSpy = spyOn(process.stderr, "write");
-    });
-    afterAll(() => {
-        stderrSpy.restore();
-    });
-    afterEach(async () => {
-        await new Promise((resolve) => server.close(resolve));
-    });
-
-    test("a session with nothing in flight is closed after the idle timeout", async () => {
-        server = await startHttpServer({ host: "127.0.0.1", port: 0, sessionIdleMs: 50, sessionSweepMs: 10 });
-        const id = await openSession(server);
-        expect(id).toBeTruthy();
-
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        const res = await rawRequest(server, { method: "GET", headers: { "mcp-session-id": id, Accept: "text/event-stream" } });
-        expect(res.status).toBe(400);
-        expect(JSON.parse(res.body).error.message).toMatch(/unknown or missing session id/);
-    });
-
-    test("a session in use is kept", async () => {
-        server = await startHttpServer({ host: "127.0.0.1", port: 0, sessionIdleMs: 60000, sessionSweepMs: 10 });
-        const id = await openSession(server);
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        const res = await rawRequest(server, {
-            headers: { "mcp-session-id": id, "mcp-protocol-version": "2025-03-26", Accept: "application/json, text/event-stream" },
-            body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
-        });
-        expect(res.status).toBe(200);
     });
 });

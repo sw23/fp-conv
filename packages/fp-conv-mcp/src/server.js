@@ -3,11 +3,7 @@
 
 /* global __SERVER_VERSION__ */
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import {
-    CallToolRequestSchema,
-    ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
+import { Server } from "@modelcontextprotocol/server";
 
 import { listToolDefinitions, callTool } from "./tools.js";
 
@@ -23,8 +19,8 @@ export const SERVER_VERSION =
 
 /**
  * Create a configured low-level MCP server exposing the floating-point
- * conversion tools. A fresh instance is returned on each call so it can be
- * paired with a single transport (required for stateful HTTP sessions).
+ * conversion tools. The SDK's serving entries take this as their factory: they
+ * call it once per connection over stdio and once per request over HTTP.
  * @returns {Server}
  */
 export function createServer() {
@@ -33,11 +29,11 @@ export function createServer() {
         { capabilities: { tools: {} } }
     );
 
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    server.setRequestHandler("tools/list", async () => ({
         tools: listToolDefinitions(),
     }));
 
-    server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    server.setRequestHandler("tools/call", async (request) => {
         const { name, arguments: args } = request.params;
         return callTool(name, args);
     });
