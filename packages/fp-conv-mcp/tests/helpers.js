@@ -2,6 +2,16 @@
 // Licensed under the MIT License.
 
 /**
+ * The two protocol generations the server speaks, as the SDK client's
+ * `versionNegotiation.mode`: `initialize`-based revisions, and 2026-07-28 with
+ * no fallback to them.
+ */
+export const ERAS = [
+    { era: "legacy", mode: "legacy" },
+    { era: "modern", mode: { pin: "2026-07-28" } },
+];
+
+/**
  * Temporarily replace a method on an object, capturing its call arguments.
  *
  * Avoids depending on the `jest` global, which is not injected under native

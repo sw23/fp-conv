@@ -2,10 +2,9 @@
 // Licensed under the MIT License.
 
 import { createServer as createHttpServer } from "node:http";
-import { randomUUID } from "node:crypto";
 
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import { toNodeHandler } from "@modelcontextprotocol/node";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 
 import { createServer } from "./server.js";
 import { log } from "./log.js";
@@ -17,12 +16,6 @@ const MCP_PATH = "/mcp";
 // 100,000-digit cap, still fits ten times over.
 export const MAX_BODY_BYTES = 1024 * 1024;
 
-// A session with no request in flight for this long is closed. Clients that
-// never send DELETE would otherwise keep a server and transport alive for the
-// life of the process.
-export const SESSION_IDLE_MS = 30 * 60 * 1000;
-const SESSION_SWEEP_MS = 60 * 1000;
-
 // Host names that always reach a loopback bind.
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -30,51 +23,13 @@ const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 // server is reached by are not knowable here, so the Host check is skipped.
 const WILDCARD_HOSTS = new Set(["0.0.0.0", "::", "[::]", ""]);
 
-class BodyTooLargeError extends Error {}
-
-/**
- * Read and JSON-parse the request body, refusing one past `limit` bytes. The
- * rest of an oversized body is drained rather than buffered, so the 413 can
- * still be delivered on the same connection.
- * @param {import('node:http').IncomingMessage} req
- * @param {number} [limit]
- * @returns {Promise<unknown>}
- */
-function readJsonBody(req, limit = MAX_BODY_BYTES) {
-    return new Promise((resolve, reject) => {
-        const chunks = [];
-        let size = 0;
-        req.on("data", (chunk) => {
-            size += chunk.length;
-            if (size <= limit) chunks.push(chunk);
-        });
-        req.on("end", () => {
-            if (size > limit) {
-                reject(new BodyTooLargeError());
-                return;
-            }
-            const raw = Buffer.concat(chunks).toString("utf8");
-            if (!raw) {
-                resolve(undefined);
-                return;
-            }
-            try {
-                resolve(JSON.parse(raw));
-            } catch (err) {
-                reject(err);
-            }
-        });
-        req.on("error", reject);
-    });
-}
-
-function writeJsonError(res, statusCode, message, { code = -32000, id = null } = {}) {
+function writeJsonError(res, statusCode, message) {
     res.writeHead(statusCode, { "Content-Type": "application/json" });
     res.end(
         JSON.stringify({
             jsonrpc: "2.0",
-            error: { code, message },
-            id,
+            error: { code: -32000, message },
+            id: null,
         })
     );
 }
@@ -107,7 +62,7 @@ function allowedHostnames(host) {
 }
 
 /**
- * Why a request must be refused before it reaches the transport, as
+ * Why a request must be refused before it reaches the MCP handler, as
  * [status, message], or null when it may proceed.
  *
  * This is the DNS-rebinding defense the MCP transport spec asks for: a page on
@@ -141,56 +96,25 @@ function rejectReason(req, allowed) {
 /**
  * Start a localhost-only Streamable HTTP MCP server.
  *
- * Each MCP session gets its own server + transport, tracked by session id.
+ * Serving is stateless: every request gets its own server instance, whichever
+ * protocol revision it speaks. A client of a revision before 2026-07-28 still
+ * gets an `initialize` response, but no session id, and its session requests
+ * (GET and DELETE) are answered 405, which those revisions allow.
+ *
  * This is intended purely as a local alternative to stdio; do not bind it to a
  * non-loopback interface without adding authentication.
  *
  * Rejects (rather than emitting an unhandled 'error') when the address cannot
  * be bound, e.g. EADDRINUSE.
  *
- * @param {{host?: string, port?: number, sessionIdleMs?: number, sessionSweepMs?: number}} [options]
- *   The two session timings exist for tests.
+ * @param {{host?: string, port?: number}} [options]
  * @returns {Promise<import('node:http').Server>}
  */
-export function startHttpServer({
-    host = "127.0.0.1",
-    port = 3001,
-    sessionIdleMs = SESSION_IDLE_MS,
-    sessionSweepMs = SESSION_SWEEP_MS,
-} = {}) {
-    /** @type {Map<string, StreamableHTTPServerTransport>} */
-    const transports = new Map();
-    // Per session: requests still open (a GET stream may stay open for a long
-    // time without being idle) and when the last one finished.
-    /** @type {Map<string, {inFlight: number, lastSeen: number}>} */
-    const activity = new Map();
+export function startHttpServer({ host = "127.0.0.1", port = 3001 } = {}) {
     const allowed = allowedHostnames(host);
-
-    function track(sessionId, res) {
-        const entry = activity.get(sessionId) ?? { inFlight: 0, lastSeen: Date.now() };
-        activity.set(sessionId, entry);
-        entry.inFlight++;
-        res.on("close", () => {
-            entry.inFlight--;
-            entry.lastSeen = Date.now();
-        });
-    }
-
-    const sweep = setInterval(() => {
-        const now = Date.now();
-        for (const [id, entry] of activity) {
-            if (entry.inFlight === 0 && now - entry.lastSeen >= sessionIdleMs) {
-                activity.delete(id);
-                const transport = transports.get(id);
-                transports.delete(id);
-                if (transport) {
-                    log(`Closing idle session ${id}`);
-                    transport.close().catch(() => {});
-                }
-            }
-        }
-    }, sessionSweepMs);
-    sweep.unref();
+    const onerror = (err) => log(`HTTP request error: ${err.message}`);
+    const mcpHandler = createMcpHandler(createServer, { onerror });
+    const handleMcp = toNodeHandler(mcpHandler, { onerror, maxRequestBodySize: MAX_BODY_BYTES });
 
     const httpServer = createHttpServer(async (req, res) => {
         try {
@@ -208,70 +132,15 @@ export function startHttpServer({
                 return;
             }
 
-            const sessionId = /** @type {string | undefined} */ (
-                req.headers["mcp-session-id"]
-            );
-
-            if (req.method === "POST") {
-                let body;
-                try {
-                    body = await readJsonBody(req);
-                } catch (err) {
-                    if (err instanceof BodyTooLargeError) {
-                        writeJsonError(res, 413,
-                            `Payload too large: the limit is ${MAX_BODY_BYTES} bytes.`);
-                        return;
-                    }
-                    // Malformed JSON is a JSON-RPC parse error, not a server fault.
-                    writeJsonError(res, 400, "Parse error: request body is not valid JSON.", {
-                        code: -32700,
-                    });
-                    return;
-                }
-                let transport = sessionId ? transports.get(sessionId) : undefined;
-
-                if (!transport && isInitializeRequest(body)) {
-                    transport = new StreamableHTTPServerTransport({
-                        sessionIdGenerator: () => randomUUID(),
-                        onsessioninitialized: (id) => {
-                            transports.set(id, transport);
-                            activity.set(id, { inFlight: 0, lastSeen: Date.now() });
-                        },
-                    });
-                    transport.onclose = () => {
-                        if (transport.sessionId) {
-                            transports.delete(transport.sessionId);
-                            activity.delete(transport.sessionId);
-                        }
-                    };
-                    await createServer().connect(transport);
-                } else if (!transport) {
-                    writeJsonError(
-                        res,
-                        400,
-                        "Bad Request: no valid session id and not an initialize request."
-                    );
-                    return;
-                }
-
-                if (sessionId) track(sessionId, res);
-                await transport.handleRequest(req, res, body);
+            // Stateless serving is POST only. Checked here because the adapter
+            // answers 500 to TRACE, which a web Request cannot represent.
+            if (req.method !== "POST") {
+                res.setHeader("Allow", "POST");
+                writeJsonError(res, 405, "Method not allowed.");
                 return;
             }
 
-            if (req.method === "GET" || req.method === "DELETE") {
-                const transport = sessionId ? transports.get(sessionId) : undefined;
-                if (!transport) {
-                    writeJsonError(res, 400, "Bad Request: unknown or missing session id.");
-                    return;
-                }
-                track(sessionId, res);
-                await transport.handleRequest(req, res);
-                return;
-            }
-
-            res.writeHead(405, { Allow: "GET, POST, DELETE" });
-            res.end();
+            await handleMcp(req, res);
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             log(`HTTP request error: ${message}`);
@@ -281,16 +150,14 @@ export function startHttpServer({
         }
     });
 
-    httpServer.on("close", () => clearInterval(sweep));
+    httpServer.on("close", () => {
+        mcpHandler.close().catch(() => {});
+    });
 
     return new Promise((resolve, reject) => {
-        const onError = (err) => {
-            clearInterval(sweep);
-            reject(err);
-        };
-        httpServer.once("error", onError);
+        httpServer.once("error", reject);
         httpServer.listen(port, host, () => {
-            httpServer.off("error", onError);
+            httpServer.off("error", reject);
             // A later server error is logged, not left to crash the process.
             httpServer.on("error", (err) => log(`HTTP server error: ${err.message}`));
             const addr = httpServer.address();

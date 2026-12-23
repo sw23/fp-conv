@@ -1,8 +1,7 @@
 // Copyright (c) 2026 Spencer Williams
 // Licensed under the MIT License.
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 
 import { createServer } from "../src/server.js";
 import { listToolDefinitions, callTool } from "../src/tools.js";
